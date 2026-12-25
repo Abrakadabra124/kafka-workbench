@@ -131,25 +131,24 @@ export function LessonView({
   lesson,
   lessons,
   progress,
-  onProgress: updateProgress,
+  onProgress,
 }: {
   lesson: Lesson;
   lessons: Lesson[];
   progress: Progress;
   onProgress: Dispatch<SetStateAction<Progress>>;
 }) {
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const onProgress: Dispatch<SetStateAction<Progress>> = (value) => {
-    if (mounted.current) updateProgress(value);
-  };
+  // App owns progress across routes. A confirmed write must reach it even if
+  // this lesson unmounts while the response is in flight. api() orders resets.
   const [notesOpen, setNotesOpen] = useState(false);
-  const [note, setNote] = useState(progress.notes[lesson.id] ?? '');
+  const persistedNote = progress.notes[lesson.id] ?? '';
+  const [note, setNote] = useState(persistedNote);
+  const noteEdited = useRef(false);
+  useEffect(() => {
+    // A previous visit can finish saving after this form has mounted. Update
+    // untouched fields, but preserve any new text entered on this visit.
+    if (!noteEdited.current) setNote(persistedNote);
+  }, [persistedNote]);
   const [saved, setSaved] = useState('');
   const [saving, setSaving] = useState(false);
   const index = lessons.findIndex((l) => l.id === lesson.id);
@@ -159,6 +158,7 @@ export function LessonView({
     setSaved('');
     try {
       await api('notes', { lessonId: lesson.id, text: note });
+      noteEdited.current = false;
       onProgress((previous) => ({ ...previous, notes: { ...previous.notes, [lesson.id]: note } }));
       setSaved('Заметка сохранена.');
     } catch (e) {
@@ -266,6 +266,7 @@ export function LessonView({
             maxLength={10000}
             value={note}
             onChange={(e) => {
+              noteEdited.current = true;
               setNote(e.target.value);
               setSaved('');
             }}
