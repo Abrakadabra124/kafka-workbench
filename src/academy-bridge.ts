@@ -2,7 +2,8 @@ import { apiFetch, pendingWrites, refreshProgress, setApiSession } from './api';
 import type { Progress } from './types';
 import { activateProfile, deactivateProfile } from './profile-storage';
 
-const origin = 'http://127.0.0.1:8740';
+const origin =
+  location.protocol === 'https:' ? `https://${location.hostname}:8740` : 'http://127.0.0.1:8740';
 export const accountUrl = origin + '/#account';
 const localPreference = 'kafka:local-instead-of-academy';
 type Account = { id: string; name: string };

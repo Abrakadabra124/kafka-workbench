@@ -4,6 +4,8 @@ import { api } from './api';
 import type { Assessment, Lesson, Progress } from './types';
 import { LearningPath } from './LearningPath';
 import { profileStorage } from './profile-storage';
+import { useResumeEditor } from './academy-resume';
+import { portable } from './resume-data';
 
 function Question({
   assessment,
@@ -92,6 +94,7 @@ function Question({
               onChange={() => {
                 setChoice(i);
                 storage.setItem(draftKey, JSON.stringify(i));
+                if (attempts) storage.setItem('pending:' + draftKey, String(attempts));
                 setResult(null);
               }}
             />
@@ -146,6 +149,7 @@ export function LessonView({
   // An explicit empty string is an edit too. Only an untouched field follows
   // late confirmations or a more recent save from another browser.
   const [draft, setDraft] = useState(() => storage.readDraft(draftKey));
+  useResumeEditor('lesson/' + lesson.id, persistedNote, draft);
   const note = draft ?? persistedNote;
   const [draftWarning, setDraftWarning] = useState(false);
   const [saved, setSaved] = useState('');
@@ -261,6 +265,11 @@ export function LessonView({
             проверите?
           </p>
           <label htmlFor="lesson-note">Ваши наблюдения</label>
+          {storage.id && window.AcademyResume && (
+            <small>
+              Вводите только учебный текст. Черновик занятия доступен на других устройствах.
+            </small>
+          )}
           <textarea
             disabled={saving}
             id="lesson-note"
@@ -286,9 +295,11 @@ export function LessonView({
           {draft !== null && draft !== persistedNote && (
             <div className="button-row">
               <small>
-                {draftWarning
-                  ? 'Браузер не сохранил черновик на диске. Сохраните заметку до перезагрузки.'
-                  : 'Это черновик в этом браузере. Нажмите «Сохранить заметку», чтобы записать его в профиль.'}
+                {storage.id && window.AcademyResume && !portable(draft, 10000)
+                  ? 'Текст похож на данные доступа. Он исключён из переноса черновика. Удалите секреты перед сохранением.'
+                  : draftWarning
+                    ? 'Браузер не сохранил черновик на диске. Сохраните заметку до перезагрузки.'
+                    : 'Нажмите «Сохранить заметку», чтобы записать черновик в профиль.'}
               </small>
               <button
                 className="outline"

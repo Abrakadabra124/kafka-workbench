@@ -1,4 +1,6 @@
 node_modules
+# Shared Academy client is distributed unchanged to each course.
+public/academy-resume.js
 .academy
 .local
 dist

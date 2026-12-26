@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { api, apiFetch } from './api';
 import { profileStorage } from './profile-storage';
+import { useResumeEditor } from './academy-resume';
+import { portable } from './resume-data';
 import { WorkspaceScene } from './WorkspaceScene';
 import { PracticeWalkthrough } from './PracticeWalkthrough';
 import type { RunEvent, WorkspaceData, WorkspaceState } from './workspace-types';
@@ -61,6 +63,7 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
   const state = data?.states[selected];
   const draftKey = `kafka-recipe-draft:${selected}`;
   const draft = Object.hasOwn(edits, selected) ? edits[selected] : storage.readDraft(draftKey);
+  useResumeEditor('workspace/' + selected, state?.draft, draft);
   function discardDraft() {
     if (draft !== null) storage.discardDraft(draftKey, draft);
     setEdits((previous) => ({ ...previous, [selected]: null }));
@@ -306,9 +309,11 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
                         {draft !== null && draft !== state.draft && (
                           <div className="button-row">
                             <small>
-                              {draftWarnings[selected]
-                                ? 'Браузер не сохранил черновик. Проверьте длину рецепта (до 16 000 символов) и сохраните его перед перезагрузкой.'
-                                : 'Черновик хранится в этом браузере. Сохраните рецепт, чтобы записать его в профиль.'}
+                              {storage.id && window.AcademyResume && !portable(draft, 16000)
+                                ? 'Черновик исключён из переноса. Проверьте длину рецепта и удалите данные доступа.'
+                                : draftWarnings[selected]
+                                  ? 'Браузер не сохранил черновик. Проверьте длину рецепта (до 16 000 символов) и сохраните его перед перезагрузкой.'
+                                  : 'Сохраните рецепт, чтобы записать черновик в профиль.'}
                             </small>
                             <button
                               className="outline"

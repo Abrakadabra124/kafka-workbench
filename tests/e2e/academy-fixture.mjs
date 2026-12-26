@@ -14,7 +14,7 @@ const unavailable = async () => ({ code: 1, stdout: '', stderr: 'Тест без
 
 // Synthetic Academy. The real Kafka backend verifies its signature and the
 // HttpOnly cookie. No request, including malformed requests, reaches port 8740.
-async function mockHub(page, origin, key) {
+async function mockHub(page, origin, key, resumes) {
   const context = page.context();
   const secrets = new Set([key.toString('hex')]);
   const reports = [];
@@ -26,6 +26,7 @@ async function mockHub(page, origin, key) {
   let token = '';
   const hub = {
     reports,
+    resume: () => resumes.get(account?.id),
     requests: [],
     sessionOffline: false,
     progressOffline: false,
@@ -85,7 +86,7 @@ async function mockHub(page, origin, key) {
     if (
       request.method() !== 'POST' ||
       url.search ||
-      !['/api/hub/session', '/api/hub/progress'].includes(url.pathname)
+      !['/api/hub/session', '/api/hub/progress', '/api/hub/resume'].includes(url.pathname)
     ) {
       violations.push('unexpected hub request');
       return respond(400, {});
@@ -98,8 +99,20 @@ async function mockHub(page, origin, key) {
       return respond(401, {});
     }
     const body = request.postDataJSON();
-    hub.requests.push(url.pathname.split('/').at(-1));
     if (body.course !== 'kafka') violations.push('wrong course');
+    if (url.pathname === '/api/hub/resume') {
+      if (!account || body.accountId !== account.id) return respond(409, {});
+      const row = resumes.get(account.id) ?? { state: null, rev: 0, updatedAt: 0 };
+      if (!body.state) return respond(200, row);
+      if (body.rev !== row.rev) return respond(409, {});
+      const json = JSON.stringify(body.state);
+      if ([...secrets].some((secret) => json.includes(secret)))
+        violations.push('credential in resume');
+      const next = { state: body.state, rev: row.rev + 1, updatedAt: Date.now() };
+      resumes.set(account.id, next);
+      return respond(200, next);
+    }
+    hub.requests.push(url.pathname.split('/').at(-1));
     if (url.pathname === '/api/hub/session') {
       if (Object.keys(body).length !== 1) violations.push('extra session data');
       if (hub.sessionOffline) return route.abort('connectionrefused');
@@ -176,7 +189,8 @@ export const test = base.extend({
     try {
       await once(server, 'listening');
       const origin = 'http://127.0.0.1:' + server.address().port;
-      const attach = (target) => mockHub(target, origin, key);
+      const resumes = new Map();
+      const attach = (target) => mockHub(target, origin, key, resumes);
       const hub = await attach(page);
       await use({ origin, hub, attach });
     } finally {

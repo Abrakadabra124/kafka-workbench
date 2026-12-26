@@ -107,7 +107,12 @@ function createStorage(id: string | null) {
       const clear = (key: string) => {
         if (!key.startsWith(prefix)) return;
         const bare = key.slice(prefix.length);
-        if (noteKey.test(bare) || answerKey.test(bare)) write(key, null);
+        if (
+          noteKey.test(bare) ||
+          answerKey.test(bare) ||
+          (bare.startsWith('pending:') && answerKey.test(bare.slice(8)))
+        )
+          write(key, null);
       };
       try {
         keys().forEach(clear);

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ResumeContext, useResumePage } from './academy-resume';
 import { api } from './api';
 import { useSceneMotion } from './useSceneMotion';
 import './learning-path.css';
@@ -39,10 +40,31 @@ const stages = [
   'Самостоятельная практика',
 ];
 
-function Example({ example, onComplete }: { example: Guide['example']; onComplete: () => void }) {
-  const [step, setStep] = useState(0);
+function Example({
+  id,
+  title,
+  stage,
+  practiceOpen,
+  example,
+  onComplete,
+}: {
+  id: string;
+  title: string;
+  stage: number;
+  practiceOpen: boolean;
+  example: Guide['example'];
+  onComplete: () => void;
+}) {
+  const resume = useContext(ResumeContext);
+  const [step, setStep] = useState(() => {
+    const saved = resume?.example;
+    return stage === 2 && saved?.id === id && saved.frame >= 0 && saved.frame < example.steps.length
+      ? saved.frame
+      : 0;
+  });
+  useResumePage(id, title, stage, practiceOpen, step);
   const [playing, setPlaying] = useState(false);
-  const [seen, setSeen] = useState<number[]>([0]);
+  const [seen, setSeen] = useState<number[]>([step]);
   const motion = useSceneMotion();
   useEffect(() => {
     if (motion.reduced) setPlaying(false);
@@ -311,7 +333,15 @@ export function LearningPath({
         </ul>
       </div>
       <div className="learning-content" hidden={progress.stage !== 2}>
-        <Example key={id} example={guide.example} onComplete={() => setExampleDone(true)} />
+        <Example
+          key={id}
+          id={id}
+          stage={progress.stage}
+          practiceOpen={progress.unlocked === 3}
+          title={title ?? (id === 'sandbox' ? 'Песочница событий' : 'Базовая лаборатория')}
+          example={guide.example}
+          onComplete={() => setExampleDone(true)}
+        />
       </div>
       <div className="learning-content" hidden={progress.stage !== 3}>
         <div className="learning-mission">

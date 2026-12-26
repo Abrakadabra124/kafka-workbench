@@ -318,6 +318,11 @@ export function createApp({
   });
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Метод API не найден.' }));
   app.use(express.static(distDir, { index: false, etag: true }));
+  // A standalone build may not include the optional Academy bundle. Never
+  // serve the SPA's HTML to a classic script request in that case.
+  app.get('/academy-resume.js', (_req, res) => {
+    res.set('Cache-Control', 'no-store').type('js').send('');
+  });
   app.get('/{*path}', (_req, res) => {
     const index = resolve(distDir, 'index.html');
     if (existsSync(index)) return res.sendFile(index);

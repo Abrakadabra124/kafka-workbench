@@ -20,6 +20,7 @@ import { Sandbox } from './Sandbox';
 import { Lab } from './Lab';
 import { Incidents } from './Incidents';
 import { AccountLink, AccountStrip, type AcademyProps } from './Academy';
+import { ResumeContext, useAcademyResume } from './academy-resume';
 
 const navigation = [
   { id: 'overview', title: 'Обзор', icon: House },
@@ -35,6 +36,13 @@ export default function App({ bridge, view }: AcademyProps) {
   const [progress, setProgress] = useState<Progress>(emptyProgress);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
+  const resume = useAcademyResume(
+    ready ? view.account?.id : undefined,
+    modules,
+    progress,
+    setProgress,
+    setRoute,
+  );
   const [mobile, setMobile] = useState(matchMedia('(max-width: 800px)').matches);
   const [menu, setMenu] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -251,46 +259,51 @@ export default function App({ bridge, view }: AcademyProps) {
           tabIndex={-1}
           className={`main-content ${route === 'overview' ? 'overview' : ''}`}
         >
-          {route === 'overview' ? (
-            <Dashboard modules={modules} progress={progress} />
-          ) : route === 'curriculum' ? (
-            <Curriculum modules={modules} progress={progress} />
-          ) : route === 'sandbox' ? (
-            <Sandbox />
-          ) : route === 'incidents' || incidentId ? (
-            <Incidents key={incidentId} initialIncident={incidentId} />
-          ) : route === 'lab' || labTask ? (
-            <Lab key={labTask} initialTask={labTask} />
-          ) : route === 'progress' ? (
-            <ProgressPage
-              modules={modules}
-              progress={progress}
-              onProgress={setProgress}
-              academy={Boolean(view.account)}
-            />
-          ) : route === 'sources' ? (
-            <Sources modules={modules} />
-          ) : lesson ? (
-            <LessonView
-              key={lesson.id}
-              lesson={lesson}
-              lessons={lessons}
-              progress={progress}
-              onProgress={setProgress}
-            />
-          ) : (
-            <section>
-              <h1>Страница не найдена</h1>
-              <button onClick={() => go('overview')}>
-                Вернуться к обзору
-                <ArrowRight size={18} />
-              </button>
-            </section>
-          )}
+          <ResumeContext.Provider value={resume.session} key={resume.version}>
+            {route === 'overview' ? (
+              <Dashboard modules={modules} progress={progress} />
+            ) : route === 'curriculum' ? (
+              <Curriculum modules={modules} progress={progress} />
+            ) : route === 'sandbox' ? (
+              <Sandbox />
+            ) : route === 'incidents' || incidentId ? (
+              <Incidents key={incidentId} initialIncident={incidentId} />
+            ) : route === 'lab' || labTask ? (
+              <Lab key={labTask} initialTask={labTask} />
+            ) : route === 'progress' ? (
+              <ProgressPage
+                modules={modules}
+                progress={progress}
+                onProgress={setProgress}
+                academy={Boolean(view.account)}
+              />
+            ) : route === 'sources' ? (
+              <Sources modules={modules} />
+            ) : lesson ? (
+              <LessonView
+                key={lesson.id}
+                lesson={lesson}
+                lessons={lessons}
+                progress={progress}
+                onProgress={setProgress}
+              />
+            ) : (
+              <section>
+                <h1>Страница не найдена</h1>
+                <button onClick={() => go('overview')}>
+                  Вернуться к обзору
+                  <ArrowRight size={18} />
+                </button>
+              </section>
+            )}
+          </ResumeContext.Provider>
         </main>
         <footer>
           <span>
-            Прогресс сохраняется на этом компьютере <Check size={14} />
+            {view.account
+              ? 'Прогресс сохраняется в профиле Kafka'
+              : 'Прогресс сохраняется на этом компьютере'}{' '}
+            <Check size={14} />
           </span>
           {!view.account && !view.localOverride && <AccountLink />}
         </footer>
