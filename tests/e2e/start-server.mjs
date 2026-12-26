@@ -1,11 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { createApp } from '../../server/app.mjs';
 import { createWorkspaceRunner } from '../../server/workspace.mjs';
 const workspaceStates = new Map();
 const dataDir = mkdtempSync(join(tmpdir(), 'kafka-workbench-e2e-'));
 const app = createApp({
+  distDir: resolve(process.env.KAFKA_E2E_DIST ?? 'dist'),
+  academyKeyFile: join(dataDir, 'no-academy-key'),
   dataDir,
   workspaceRunner: createWorkspaceRunner({
     store: {

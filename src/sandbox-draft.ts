@@ -28,8 +28,11 @@ export function emptySandboxDraft(): SandboxDraft {
   };
 }
 export function parseSandboxDraft(raw: string | null): SandboxDraft {
+  return decodeSandboxDraft(raw) ?? emptySandboxDraft();
+}
+export function decodeSandboxDraft(raw: string | null): SandboxDraft | null {
   try {
-    if (!raw || raw.length > 100000) return emptySandboxDraft();
+    if (!raw || raw.length > 100000) return null;
     const d = JSON.parse(raw) as SandboxDraft;
     const s = d.state;
     if (
@@ -100,6 +103,6 @@ export function parseSandboxDraft(raw: string | null): SandboxDraft {
     s.lastRead = s.lastRead.map((record) => s.partitions[record.partition][record.offset]);
     return d;
   } catch {
-    return emptySandboxDraft();
+    return null;
   }
 }

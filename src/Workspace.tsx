@@ -10,7 +10,8 @@ import {
   Terminal,
   TriangleAlert,
 } from 'lucide-react';
-import { api } from './api';
+import { api, apiFetch } from './api';
+import { profileStorage } from './profile-storage';
 import { WorkspaceScene } from './WorkspaceScene';
 import { PracticeWalkthrough } from './PracticeWalkthrough';
 import type { RunEvent, WorkspaceData, WorkspaceState } from './workspace-types';
@@ -30,6 +31,9 @@ const labels: Record<string, string> = {
   interrupt: 'Остановка перед commit',
 };
 export function Workspace({ initialTask }: { initialTask?: string }) {
+  const [storage] = useState(profileStorage);
+  const [edits, setEdits] = useState<Record<string, string | null>>({});
+  const [draftWarnings, setDraftWarnings] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<WorkspaceData | null>(null);
   const [selected, setSelected] = useState(
     initialTask &&
@@ -55,6 +59,12 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
   const [playing, setPlaying] = useState(false);
   const [eligible, setEligible] = useState(false);
   const state = data?.states[selected];
+  const draftKey = `kafka-recipe-draft:${selected}`;
+  const draft = Object.hasOwn(edits, selected) ? edits[selected] : storage.readDraft(draftKey);
+  function discardDraft() {
+    if (draft !== null) storage.discardDraft(draftKey, draft);
+    setEdits((previous) => ({ ...previous, [selected]: null }));
+  }
   const task = data?.tasks.find((t) => t.id === selected);
   const history = state?.history ?? [];
   useEffect(() => {
@@ -75,6 +85,7 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
   const event = historical ? history[frame] : history.at(-1);
   const snapshot = historical ? (event?.snapshot ?? null) : (state?.snapshot ?? null);
   async function refresh() {
+    if (!storage.isCurrent()) return;
     try {
       setData(await api<WorkspaceData>('workspace'));
       setError('');
@@ -133,7 +144,7 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
     setData((old) => (old ? { ...old, states: { ...old.states, [selected]: next } } : old));
   }
   async function run(action: string) {
-    if (!state) return;
+    if (!state || !storage.isCurrent()) return;
     setBusy(action);
     setError('');
     setNotice('');
@@ -141,13 +152,13 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
     setFrame(null);
     setPlaying(false);
     try {
-      const response = await fetch('/api/workspace', {
+      const response = await apiFetch('/api/workspace', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           task: selected,
           action,
-          draft: state.draft,
+          draft: draft ?? state.draft,
           ...(['prepare', 'stop'].includes(action) ? { confirm: 'RESET' } : {}),
         }),
       });
@@ -158,6 +169,14 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
         error?: string;
       };
       if (result.state) update(result.state);
+      if (
+        response.ok &&
+        result.ok &&
+        draft !== null &&
+        result.state?.draft === draft &&
+        ['save', 'prepare', 'produce', 'consume'].includes(action)
+      )
+        discardDraft();
       if (!response.ok || !result.ok) setError(result.error ?? 'Операция не подтверждена.');
       else
         setNotice(
@@ -274,10 +293,32 @@ export function Workspace({ initialTask }: { initialTask?: string }) {
                         <textarea
                           id="workspace-recipe"
                           spellCheck={false}
-                          value={state.draft}
+                          value={draft ?? state.draft}
                           disabled={disabled || historical}
-                          onChange={(e) => update({ ...state, draft: e.target.value })}
+                          onChange={(e) => {
+                            const text = e.target.value;
+                            const stored = storage.writeDraft(draftKey, text);
+                            setEdits((previous) => ({ ...previous, [selected]: text }));
+                            setDraftWarnings((previous) => ({ ...previous, [selected]: !stored }));
+                            setNotice('');
+                          }}
                         />
+                        {draft !== null && draft !== state.draft && (
+                          <div className="button-row">
+                            <small>
+                              {draftWarnings[selected]
+                                ? 'Браузер не сохранил черновик. Проверьте длину рецепта (до 16 000 символов) и сохраните его перед перезагрузкой.'
+                                : 'Черновик хранится в этом браузере. Сохраните рецепт, чтобы записать его в профиль.'}
+                            </small>
+                            <button
+                              className="outline"
+                              disabled={disabled || historical}
+                              onClick={discardDraft}
+                            >
+                              Вернуть сохранённый рецепт
+                            </button>
+                          </div>
+                        )}
                         <div className="button-row">
                           <button
                             className="outline"

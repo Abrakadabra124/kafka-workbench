@@ -114,10 +114,21 @@ function offsetTotal(text) {
   return lines.reduce((sum, line) => sum + Number(line.split(':')[2]), 0);
 }
 
-export function createLabRunner({ runCommand = runDockerCommand, testMode = false } = {}) {
+export function createLabRunner({
+  runCommand = runDockerCommand,
+  testMode = false,
+  accountId,
+} = {}) {
   // A separate, fixed namespace prevents verification from deleting the learner's lab.
   // This trusted constructor option is never exposed through the HTTP API.
-  const projectName = testMode ? 'kafka-workbench-lab-test' : 'kafka-workbench-lab';
+  if (
+    accountId !== undefined &&
+    (typeof accountId !== 'string' || !/^[a-f0-9]{32}$/u.test(accountId))
+  )
+    throw new Error('Недопустимый идентификатор профиля.');
+  const projectName =
+    (testMode ? 'kafka-workbench-lab-test' : 'kafka-workbench-lab') +
+    (accountId ? '-' + accountId : '');
   const composeArgs = ['compose', '--project-name', projectName, '--file', composeFile];
   let busy = false;
   let currentAction = null;

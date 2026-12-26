@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './standalone.mjs';
 import { modules } from '../../content/curriculum.mjs';
 
 const lesson = modules[0].lessons[0];

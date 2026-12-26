@@ -19,6 +19,7 @@ import { LessonView } from './Lesson';
 import { Sandbox } from './Sandbox';
 import { Lab } from './Lab';
 import { Incidents } from './Incidents';
+import { AccountLink, AccountStrip, type AcademyProps } from './Academy';
 
 const navigation = [
   { id: 'overview', title: 'Обзор', icon: House },
@@ -28,7 +29,7 @@ const navigation = [
   { id: 'lab', title: 'Лаборатория', icon: FlaskConical },
   { id: 'progress', title: 'Мой прогресс', icon: ChartNoAxesColumnIncreasing },
 ];
-export default function App() {
+export default function App({ bridge, view }: AcademyProps) {
   const [route, setRoute] = useState(location.hash.slice(1) || 'overview');
   const [modules, setModules] = useState<Module[]>([]);
   const [progress, setProgress] = useState<Progress>(emptyProgress);
@@ -65,6 +66,22 @@ export default function App() {
   useEffect(() => {
     void load();
   }, []);
+  useEffect(() => {
+    if (!ready || !view.account) return;
+    const known = new Set(modules.flatMap((m) => m.lessons.map((l) => l.id)));
+    return bridge.observe(view.revision, (saved) => {
+      setProgress(saved);
+      return saved.completed.filter((id) => known.has(id));
+    });
+  }, [bridge, view.revision, view.account?.id, ready, modules]);
+  useEffect(() => {
+    if (!ready || !view.account) return;
+    const known = new Set(modules.flatMap((m) => m.lessons.map((l) => l.id)));
+    bridge.progress(
+      view.revision,
+      progress.completed.filter((id) => known.has(id)),
+    );
+  }, [bridge, view.revision, view.account?.id, ready, modules, progress.completed]);
   useEffect(() => {
     const change = () => {
       setRoute(location.hash.slice(1) || 'overview');
@@ -195,7 +212,7 @@ export default function App() {
           </a>
         </div>
         <a href="#progress" className="sidebar-progress" onClick={() => setMenu(false)}>
-          <strong>Локальный прогресс</strong>
+          <strong>{view.account ? 'Прогресс профиля' : 'Локальный прогресс'}</strong>
           <span>
             {progress.completed.length} / {lessons.length} уроков
           </span>
@@ -207,6 +224,7 @@ export default function App() {
         </a>
       </aside>
       <div className="workspace" inert={mobile && menu}>
+        <AccountStrip bridge={bridge} view={view} />
         <header className="topbar">
           <button
             ref={toggle}
@@ -244,7 +262,12 @@ export default function App() {
           ) : route === 'lab' || labTask ? (
             <Lab key={labTask} initialTask={labTask} />
           ) : route === 'progress' ? (
-            <ProgressPage modules={modules} progress={progress} onProgress={setProgress} />
+            <ProgressPage
+              modules={modules}
+              progress={progress}
+              onProgress={setProgress}
+              academy={Boolean(view.account)}
+            />
           ) : route === 'sources' ? (
             <Sources modules={modules} />
           ) : lesson ? (
@@ -266,8 +289,10 @@ export default function App() {
           )}
         </main>
         <footer>
-          Прогресс сохраняется на этом компьютере
-          <Check size={14} />
+          <span>
+            Прогресс сохраняется на этом компьютере <Check size={14} />
+          </span>
+          {!view.account && !view.localOverride && <AccountLink />}
         </footer>
       </div>
     </div>

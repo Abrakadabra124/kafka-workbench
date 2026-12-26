@@ -1,0 +1,128 @@
+.academy-start {
+  display: grid;
+  min-height: 100dvh;
+  padding: clamp(16px, 5vw, 64px);
+  place-items: center;
+  background: radial-gradient(ellipse at 75% 0%, #56361140, transparent 65%);
+}
+.academy-card {
+  width: min(100%, 690px);
+  min-width: 0;
+  padding: clamp(19px, 4vw, 44px);
+  background: #171a1b;
+  border: 1px solid #424441;
+  border-top: 2px solid var(--accent);
+  border-radius: 6px;
+  box-shadow: 0 24px 65px #0004;
+  overflow-wrap: anywhere;
+}
+.academy-card h1 {
+  font-size: clamp(27px, 4.5vw, 45px);
+  margin: 22px 0 14px;
+}
+.academy-brand,
+.academy-person,
+.academy-actions,
+.academy-foot,
+.academy-link,
+.academy-strip,
+.academy-identity,
+.academy-sync,
+.academy-copy-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.academy-person {
+  color: var(--ink);
+  font-weight: 600;
+}
+.academy-brand,
+.academy-link {
+  color: var(--accent);
+}
+.academy-link {
+  display: inline-flex;
+  min-height: 36px;
+  gap: 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.academy-actions {
+  margin: 24px 0 20px;
+}
+.academy-actions button,
+.academy-strip button {
+  white-space: normal;
+  height: auto;
+  max-width: 100%;
+  line-height: 1.4;
+}
+.academy-foot {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--muted);
+}
+.academy-strip {
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 8px 42px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  gap: 6px 20px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.academy-identity {
+  margin-right: auto;
+  min-width: 0;
+}
+.academy-identity strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.academy-strip .text {
+  font-size: inherit;
+  padding: 6px 0;
+  min-height: 36px;
+}
+.academy-strip .academy-sync {
+  color: #a9dab5;
+  gap: 6px;
+}
+.academy-strip .academy-sync[data-pending='true'] {
+  color: #f0c080;
+}
+.academy-copy-warning {
+  width: 100%;
+  color: #ffb29e;
+}
+.academy-copy-warning button {
+  font-size: inherit;
+}
+@media (max-width: 800px) {
+  .academy-strip {
+    padding: 10px 16px;
+    gap: 4px 14px;
+  }
+  .academy-identity {
+    width: 100%;
+  }
+  .academy-actions button {
+    width: 100%;
+  }
+  .academy-actions {
+    align-items: stretch;
+  }
+  .academy-start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .academy-strip .text,
+  .academy-strip .academy-link {
+    min-height: 44px;
+  }
+}

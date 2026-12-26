@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './standalone.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { createWorkspaceRunner } from '../../server/workspace.mjs';
 import { workspaceDocker } from '../fixtures/workspace-docker.mjs';

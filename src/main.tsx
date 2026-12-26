@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import '@fontsource/inter/cyrillic-400.css';
 import '@fontsource/inter/cyrillic-500.css';
 import '@fontsource/inter/cyrillic-600.css';
@@ -13,6 +14,8 @@ import './styles.css';
 import './motion-ui.css';
 import './studio.css';
 import './interiors.css';
+import { AcademyBridge } from './academy-bridge';
+import { ProfileStart } from './Academy';
 
 class Boundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {
   state = { failed: false };
@@ -31,10 +34,21 @@ class Boundary extends React.Component<React.PropsWithChildren, { failed: boolea
     );
   }
 }
-createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <Boundary>
-      <App />
-    </Boundary>
-  </React.StrictMode>,
-);
+const root = createRoot(document.getElementById('root')!);
+const bridge: AcademyBridge = new AcademyBridge((view, close) => {
+  const render = () =>
+    root.render(
+      <React.StrictMode>
+        <Boundary key={view.revision}>
+          {view.page === 'ready' ? (
+            <App bridge={bridge} view={view} />
+          ) : (
+            <ProfileStart bridge={bridge} view={view} />
+          )}
+        </Boundary>
+      </React.StrictMode>,
+    );
+  if (close) flushSync(render);
+  else render();
+});
+bridge.start();

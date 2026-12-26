@@ -7,6 +7,7 @@ import { modules } from '../content/curriculum.mjs';
 import { lessonGuides } from '../content/lesson-guides.mjs';
 import { practiceGuides } from '../content/practice-guides.mjs';
 import { createStore } from './store.mjs';
+import { createAcademy } from './academy.mjs';
 import { createLabRunner } from './lab.mjs';
 import { createWorkspaceRunner, workspaceActions, workspaceTasks } from './workspace.mjs';
 import { incidents } from '../content/incidents.mjs';
@@ -46,16 +47,42 @@ function validBody(body, keys) {
 
 export function createApp({
   dataDir = resolve(projectDir, 'data'),
-  labRunner = createLabRunner(),
+  labRunner,
   workspaceRunner,
+  workspaceRunnerFactory,
+  academyKeyFile,
   distDir = resolve(projectDir, 'dist'),
   devOrigin,
 } = {}) {
   const app = express();
-  const store = createStore(dataDir);
-  const workspace = workspaceRunner ?? createWorkspaceRunner({ store });
+  function createProfile(store, accountId) {
+    const options = { store, accountId };
+    let workspace;
+    if (workspaceRunnerFactory) workspace = workspaceRunnerFactory(options);
+    else if (!workspaceRunner) workspace = createWorkspaceRunner(options);
+    else if (!accountId) workspace = workspaceRunner;
+    else {
+      // A legacy test runner closes over the local store. Its replacement must
+      // isolate account drafts without ever reaching a real Docker daemon.
+      workspace = createWorkspaceRunner({
+        ...options,
+        hardwareLock: false,
+        runCommand: async () => ({
+          code: 1,
+          stdout: '',
+          stderr: 'Стенд отключён в проверочном режиме.',
+        }),
+      });
+    }
+    return { store, workspace, labRunner: labRunner ?? createLabRunner({ accountId }) };
+  }
+  const local = createProfile(createStore(dataDir));
+  const academy = createAcademy({ dataDir, academyKeyFile, createProfile });
   app.disable('x-powered-by');
-  app.locals.close = () => store.close();
+  app.locals.close = () => {
+    academy.close();
+    local.store.close();
+  };
   app.use(
     helmet({
       strictTransportSecurity: false,
@@ -66,7 +93,7 @@ export function createApp({
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'data:'],
           fontSrc: ["'self'"],
-          connectSrc: ["'self'"],
+          connectSrc: ["'self'", 'http://127.0.0.1:8740'],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
           baseUri: ["'self'"],
@@ -98,13 +125,22 @@ export function createApp({
   });
   app.use(express.json({ limit: '64kb', strict: true }));
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.post('/api/academy/login', academy.login);
+  app.use(
+    '/api',
+    (_req, res, next) => {
+      res.locals.profile = local;
+      next();
+    },
+    academy.select,
+  );
   app.get('/api/course', (_req, res) => res.json({ modules: publicCourse(modules) }));
-  app.get('/api/progress', (_req, res) => res.json(store.progress()));
+  app.get('/api/progress', (_req, res) => res.json(res.locals.profile.store.progress()));
   const guides = new Map([
     ...Object.entries(lessonGuides).map(([id, guide]) => [`lesson/${id}`, guide]),
     ...Object.entries(practiceGuides),
   ]);
-  function learningProgress(id) {
+  function learningProgress(store, id) {
     const saved = store.learning(id);
     if (saved) return saved;
     const [kind, subject] = id.split('/');
@@ -122,7 +158,10 @@ export function createApp({
     const guide = guides.get(req.params.id);
     if (!guide) return res.status(404).json({ error: 'Такого учебного маршрута нет.' });
     const { feedback: _feedback, ...publicGuide } = guide;
-    res.json({ guide: publicGuide, progress: learningProgress(req.params.id) });
+    res.json({
+      guide: publicGuide,
+      progress: learningProgress(res.locals.profile.store, req.params.id),
+    });
   });
   app.post('/api/learning/:id', (req, res) => {
     const id = req.params.id;
@@ -134,7 +173,8 @@ export function createApp({
       req.body.stage > 3
     )
       return res.status(400).json({ error: 'Укажите учебный маршрут и этап от 0 до 3.' });
-    const previous = learningProgress(id);
+    const { store } = res.locals.profile;
+    const previous = learningProgress(store, id);
     if (req.body.stage > previous.unlocked + 1)
       return res.status(409).json({ error: 'Сначала пройдите предыдущую часть занятия.' });
     res.json({
@@ -161,7 +201,7 @@ export function createApp({
       correct,
       explanation: lessonGuides[lessonId].feedback[kind][choice].explanation,
       hint: lessonGuides[lessonId].feedback[kind][choice].hint,
-      progress: store.answer(lessonId, kind, correct),
+      progress: res.locals.profile.store.answer(lessonId, kind, correct),
     });
   });
   app.post('/api/notes', (req, res) => {
@@ -177,10 +217,11 @@ export function createApp({
           'Заметка должна относиться к существующему уроку и содержать не более 10 000 символов.',
       });
     }
-    store.note(lessonId, text);
+    res.locals.profile.store.note(lessonId, text);
     res.json({ ok: true });
   });
   app.get('/api/export', (_req, res) => {
+    const { store } = res.locals.profile;
     res.set('Content-Disposition', 'attachment; filename="kafka-workbench-progress.json"');
     res.json({
       schemaVersion: 3,
@@ -196,13 +237,14 @@ export function createApp({
     if (!validBody(req.body, ['confirm']) || req.body.confirm !== 'RESET') {
       return res.status(400).json({ error: 'Для сброса прогресса передайте confirm: RESET.' });
     }
+    const { store } = res.locals.profile;
     store.reset();
     res.json({ ok: true, progress: store.progress() });
   });
   app.get('/api/incidents', (_req, res) =>
     res.json({
       incidents: incidents.map((incident) => publicIncident(incident.id)),
-      progress: store.incidents(),
+      progress: res.locals.profile.store.incidents(),
     }),
   );
   app.get('/api/incidents/:id', (req, res) => {
@@ -211,7 +253,7 @@ export function createApp({
       return res.status(404).json({ error: 'Такого инцидента нет в тренажёре.' });
     res.json({
       incident: publicIncident(id),
-      state: store.incident(id) ?? createIncidentState(id),
+      state: res.locals.profile.store.incident(id) ?? createIncidentState(id),
     });
   });
   app.post('/api/incidents/:id', (req, res) => {
@@ -231,6 +273,7 @@ export function createApp({
         .json({ error: 'Укажите допустимое действие и идентификатор варианта для этого шага.' });
     }
     try {
+      const { store } = res.locals.profile;
       const state = actIncident(id, store.incident(id) ?? createIncidentState(id), {
         action,
         choice,
@@ -242,7 +285,9 @@ export function createApp({
       res.status(400).json({ error: error.message });
     }
   });
-  app.get('/api/workspace', async (_req, res) => res.json(await workspace.status()));
+  app.get('/api/workspace', async (_req, res) =>
+    res.json(await res.locals.profile.workspace.status()),
+  );
   app.post('/api/workspace', async (req, res) => {
     const { task, action, draft, confirm } = req.body ?? {};
     if (
@@ -255,11 +300,12 @@ export function createApp({
       return res.status(400).json({
         error: 'Укажите допустимое задание/действие; подготовка и удаление требуют confirm: RESET.',
       });
-    const result = await workspace.execute(task, action, draft);
+    const result = await res.locals.profile.workspace.execute(task, action, draft);
     res.status(result.httpStatus ?? 200).json(result);
   });
-  app.get('/api/lab', async (_req, res) => res.json(await labRunner.status()));
+  app.get('/api/lab', async (_req, res) => res.json(await res.locals.profile.labRunner.status()));
   app.post('/api/lab', async (req, res) => {
+    const { labRunner } = res.locals.profile;
     if (!validBody(req.body, ['action']) || !labRunner.actions.includes(req.body.action)) {
       return res.status(400).json({ error: 'Неизвестная операция лаборатории.' });
     }

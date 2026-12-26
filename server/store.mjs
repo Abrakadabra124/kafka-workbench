@@ -31,6 +31,45 @@ export function createStore(dataDir) {
   `);
   let closed = false;
   return {
+    // Only called on a new, per-account database. Keep the decision in the
+    // same transaction as the imported rows, including after an explicit reset.
+    initializeAcademy(subject, choice, localDir) {
+      db.exec(
+        'CREATE TABLE IF NOT EXISTS academy_profile (id INTEGER PRIMARY KEY CHECK(id=1), subject TEXT NOT NULL)',
+      );
+      if (choice === 'copy')
+        db.prepare('ATTACH DATABASE ? AS legacy').run(join(localDir, 'learning.sqlite'));
+      try {
+        db.exec('BEGIN IMMEDIATE');
+        const profile = db.prepare('SELECT subject FROM academy_profile WHERE id=1').get();
+        if (profile && profile.subject !== subject)
+          throw new Error('Несовпадение профиля Академии.');
+        if (!profile && !choice) {
+          db.exec('ROLLBACK');
+          return null;
+        }
+        const copied = !profile && choice === 'copy';
+        if (!profile) {
+          if (copied) {
+            db.exec(`
+              INSERT INTO main.answers SELECT lesson_id, kind, correct, mastered, attempts FROM legacy.answers;
+              INSERT INTO main.notes SELECT lesson_id, text FROM legacy.notes;
+              INSERT INTO main.incident_states SELECT incident_id, state FROM legacy.incident_states;
+              INSERT INTO main.workspace_states SELECT task_id, state FROM legacy.workspace_states;
+              INSERT INTO main.learning_paths SELECT path_id, stage, unlocked FROM legacy.learning_paths;
+            `);
+          }
+          db.prepare('INSERT INTO academy_profile (id, subject) VALUES (1, ?)').run(subject);
+        }
+        db.exec('COMMIT');
+        return { copied };
+      } catch (error) {
+        if (db.isTransaction) db.exec('ROLLBACK');
+        throw error;
+      } finally {
+        if (choice === 'copy') db.exec('DETACH DATABASE legacy');
+      }
+    },
     learning(id) {
       const row = db
         .prepare('SELECT stage, unlocked FROM learning_paths WHERE path_id = ?')

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LearningPath } from './LearningPath';
 import { parseSandboxDraft, sandboxDraftKey } from './sandbox-draft';
+import { profileStorage } from './profile-storage';
 import { SpatialFlow, type FlowActivity } from './SpatialFlow';
 import { ArrowRight, Check, Info, Play, RotateCcw, Send } from 'lucide-react';
 import {
@@ -25,13 +26,8 @@ export function Sandbox() {
   );
 }
 function SandboxPractice() {
-  const [savedDraft] = useState(() => {
-    try {
-      return parseSandboxDraft(localStorage.getItem(sandboxDraftKey));
-    } catch {
-      return parseSandboxDraft(null);
-    }
-  });
+  const [storage] = useState(profileStorage);
+  const [savedDraft] = useState(() => parseSandboxDraft(storage.getItem(sandboxDraftKey)));
   const [state, setState] = useState(savedDraft.state);
   const [group, setGroup] = useState<GroupId>(savedDraft.group);
   const [consumers, setConsumers] = useState(savedDraft.consumers);
@@ -43,29 +39,42 @@ function SandboxPractice() {
   const [redelivered, setRedelivered] = useState(savedDraft.redelivered);
   const [seen, setSeen] = useState<string[]>(savedDraft.seen);
   const [storageWarning, setStorageWarning] = useState('');
+  const previous = useRef(JSON.stringify(savedDraft));
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        sandboxDraftKey,
-        JSON.stringify({
-          state,
-          group,
-          consumers,
-          key,
-          value,
-          message,
-          journal,
-          restarted,
-          redelivered,
-          seen,
-        }),
-      );
-    } catch {
+    const serialized = JSON.stringify({
+      state,
+      group,
+      consumers,
+      key,
+      value,
+      message,
+      journal,
+      restarted,
+      redelivered,
+      seen,
+    });
+    // Opening an empty sandbox must not create a conflicting draft while
+    // an explicitly requested profile copy is waiting to be retried.
+    if (previous.current === serialized) return;
+    previous.current = serialized;
+    if (!storage.setItem(sandboxDraftKey, serialized)) {
       setStorageWarning(
         'Браузер не разрешил сохранить черновик. До закрытия страницы модель продолжает работать.',
       );
-    }
-  }, [state, group, consumers, key, value, message, journal, restarted, redelivered, seen]);
+    } else setStorageWarning('');
+  }, [
+    storage,
+    state,
+    group,
+    consumers,
+    key,
+    value,
+    message,
+    journal,
+    restarted,
+    redelivered,
+    seen,
+  ]);
   const [selected, setSelected] = useState<{ partition: number; offset: number } | null>(null);
   const activityId = useRef(0);
   const [activity, setActivity] = useState<FlowActivity>();

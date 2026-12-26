@@ -214,8 +214,16 @@ export function createWorkspaceRunner({
   runCommand = runDockerCommand,
   testMode = false,
   hardwareLock = true,
+  accountId,
 } = {}) {
-  const project = testMode ? 'kafka-workbench-workspace-test' : 'kafka-workbench-workspace';
+  if (
+    accountId !== undefined &&
+    (typeof accountId !== 'string' || !/^[a-f0-9]{32}$/u.test(accountId))
+  )
+    throw new Error('Недопустимый идентификатор профиля.');
+  const project =
+    (testMode ? 'kafka-workbench-workspace-test' : 'kafka-workbench-workspace') +
+    (accountId ? '-' + accountId : '');
   const prefix = ['compose', '--project-name', project, '--file', composeFile];
   const compose = (args, options) =>
     runCommand([...prefix, ...args], {

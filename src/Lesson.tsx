@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowLeft, ArrowRight, Check, Clock, Save } from 'lucide-react';
 import { api } from './api';
 import type { Assessment, Lesson, Progress } from './types';
 import { LearningPath } from './LearningPath';
+import { profileStorage } from './profile-storage';
 
 function Question({
   assessment,
@@ -18,9 +19,10 @@ function Question({
   onProgress: Dispatch<SetStateAction<Progress>>;
 }) {
   const draftKey = `kafka-answer:${lessonId}:${kind}`;
+  const [storage] = useState(profileStorage);
   const [choice, setChoice] = useState<number | null>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(draftKey) ?? 'null');
+      const saved = JSON.parse(storage.getItem(draftKey) ?? 'null');
       return Number.isInteger(saved) && saved >= 0 && saved < assessment.options.length
         ? saved
         : null;
@@ -36,6 +38,7 @@ function Question({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit() {
+    if (!storage.isCurrent()) return;
     setBusy(true);
     setError('');
     try {
@@ -88,11 +91,7 @@ function Question({
               checked={choice === i}
               onChange={() => {
                 setChoice(i);
-                try {
-                  localStorage.setItem(draftKey, JSON.stringify(i));
-                } catch {
-                  /* Practice remains usable when browser storage is unavailable. */
-                }
+                storage.setItem(draftKey, JSON.stringify(i));
                 setResult(null);
               }}
             />
@@ -141,24 +140,27 @@ export function LessonView({
   // App owns progress across routes. A confirmed write must reach it even if
   // this lesson unmounts while the response is in flight. api() orders resets.
   const [notesOpen, setNotesOpen] = useState(false);
+  const [storage] = useState(profileStorage);
+  const draftKey = `kafka-note-draft:${lesson.id}`;
   const persistedNote = progress.notes[lesson.id] ?? '';
-  const [note, setNote] = useState(persistedNote);
-  const noteEdited = useRef(false);
-  useEffect(() => {
-    // A previous visit can finish saving after this form has mounted. Update
-    // untouched fields, but preserve any new text entered on this visit.
-    if (!noteEdited.current) setNote(persistedNote);
-  }, [persistedNote]);
+  // An explicit empty string is an edit too. Only an untouched field follows
+  // late confirmations or a more recent save from another browser.
+  const [draft, setDraft] = useState(() => storage.readDraft(draftKey));
+  const note = draft ?? persistedNote;
+  const [draftWarning, setDraftWarning] = useState(false);
   const [saved, setSaved] = useState('');
   const [saving, setSaving] = useState(false);
   const index = lessons.findIndex((l) => l.id === lesson.id);
   const completed = progress.completed.includes(lesson.id);
   async function save() {
+    if (!storage.isCurrent()) return;
     setSaving(true);
     setSaved('');
     try {
       await api('notes', { lessonId: lesson.id, text: note });
-      noteEdited.current = false;
+      storage.discardDraft(draftKey, note);
+      setDraft(null);
+      setDraftWarning(false);
       onProgress((previous) => ({ ...previous, notes: { ...previous.notes, [lesson.id]: note } }));
       setSaved('Заметка сохранена.');
     } catch (e) {
@@ -266,8 +268,9 @@ export function LessonView({
             maxLength={10000}
             value={note}
             onChange={(e) => {
-              noteEdited.current = true;
-              setNote(e.target.value);
+              const text = e.target.value;
+              setDraft(text);
+              setDraftWarning(!storage.writeDraft(draftKey, text));
               setSaved('');
             }}
             placeholder="Моё объяснение, наблюдения из песочницы, вопросы…"
@@ -280,7 +283,27 @@ export function LessonView({
             <span role="status">{saved}</span>
             <small>{note.length} / 10 000</small>
           </div>
-          <small>Перед уходом из урока сохраните изменения.</small>
+          {draft !== null && draft !== persistedNote && (
+            <div className="button-row">
+              <small>
+                {draftWarning
+                  ? 'Браузер не сохранил черновик на диске. Сохраните заметку до перезагрузки.'
+                  : 'Это черновик в этом браузере. Нажмите «Сохранить заметку», чтобы записать его в профиль.'}
+              </small>
+              <button
+                className="outline"
+                disabled={saving}
+                onClick={() => {
+                  storage.discardDraft(draftKey, draft);
+                  setDraft(null);
+                  setDraftWarning(false);
+                  setSaved('');
+                }}
+              >
+                Вернуть сохранённую заметку
+              </button>
+            </div>
+          )}
         </section>
       </div>
       <nav className="lesson-pagination" aria-label="Уроки">

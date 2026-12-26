@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, FlaskConical, LoaderCircle, RefreshCw, Terminal } from 'lucide-react';
-import { api } from './api';
+import { api, apiFetch } from './api';
+import { profileStorage, parseJournal } from './profile-storage';
 import { LearningPath } from './LearningPath';
 
 type LabState = { available: boolean; running: boolean; status: string };
@@ -51,25 +52,10 @@ export function BasicLab() {
   );
 }
 function BasicLabPractice() {
-  const [savedJournal] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('kafka-basic-lab-journal-v1') ?? 'null');
-      if (
-        saved &&
-        Array.isArray(saved.completed) &&
-        saved.completed.length <= 5 &&
-        saved.completed.every((action: unknown) => steps.some((step) => step.action === action)) &&
-        typeof saved.output === 'string' &&
-        saved.output.length <= 200000 &&
-        typeof saved.updatedAt === 'string' &&
-        !Number.isNaN(Date.parse(saved.updatedAt))
-      )
-        return saved as { completed: string[]; output: string; updatedAt: string };
-    } catch {
-      /* An unavailable or invalid browser journal leaves a fresh usable lab. */
-    }
-    return null;
-  });
+  const [storage] = useState(profileStorage);
+  const [savedJournal] = useState(() =>
+    parseJournal(storage.getItem('kafka-basic-lab-journal-v1')),
+  );
   const outputRef = useRef<HTMLElement>(null);
   const [status, setStatus] = useState<LabState | null>(null);
   const [busy, setBusy] = useState('');
@@ -82,6 +68,7 @@ function BasicLabPractice() {
   const [storageWarning, setStorageWarning] = useState('');
   const [confirm, setConfirm] = useState(false);
   async function refresh() {
+    if (!storage.isCurrent()) return;
     try {
       setStatus(await api<LabState>('lab'));
       setError('');
@@ -99,6 +86,7 @@ function BasicLabPractice() {
     return () => clearInterval(id);
   }, [externalBusy]);
   async function run(action: string) {
+    if (!storage.isCurrent()) return;
     setBusy(action);
     setError('');
     setConfirm(false);
@@ -108,7 +96,7 @@ function BasicLabPractice() {
         : 'Выполняется команда и проверка фактического состояния…',
     );
     try {
-      const response = await fetch('/api/lab', {
+      const response = await apiFetch('/api/lab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
@@ -125,23 +113,23 @@ function BasicLabPractice() {
       setCompleted(nextCompleted);
       const updatedAt = new Date().toISOString();
       setJournalDate(updatedAt);
-      try {
-        localStorage.setItem(
+      if (
+        !storage.setItem(
           'kafka-basic-lab-journal-v1',
           JSON.stringify({
             completed: nextCompleted,
             output: String(resultOutput).slice(-200000),
             updatedAt,
           }),
-        );
-      } catch {
+        )
+      ) {
         setStorageWarning(
           'Браузер не разрешил сохранить журнал. Скопируйте важный вывод перед закрытием страницы.',
         );
       }
       if (!response.ok || !result.ok)
         setError('Операция не подтверждена. Подробности в выводе ниже.');
-      setStatus(await api<LabState>('lab'));
+      if (storage.isCurrent()) setStatus(await api<LabState>('lab'));
     } catch (e) {
       setError((e as Error).message);
       setOutput(

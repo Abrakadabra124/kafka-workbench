@@ -5,6 +5,21 @@ export default defineConfig({
   server: {
     port: 5184,
     strictPort: true,
+    fs: {
+      // Preserve Vite's default deny list and keep local profiles out of the dev server.
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key,p12,pfx,cer,der}',
+        '.npmrc',
+        '.yarnrc.yml',
+        '**/.git/**',
+        '**/.academy/**',
+        '**/.local/**',
+        '**/data/**',
+        '**/*.sqlite*',
+      ],
+    },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:4184',

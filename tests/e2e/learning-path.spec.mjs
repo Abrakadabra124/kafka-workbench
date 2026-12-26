@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './standalone.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { modules } from '../../content/curriculum.mjs';
 import { lessonGuides } from '../../content/lesson-guides.mjs';

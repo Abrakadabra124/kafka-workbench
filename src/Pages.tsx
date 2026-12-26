@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { Module, Progress } from './types';
 import { api } from './api';
+import { profileStorage } from './profile-storage';
 import { StreamGallery } from './StreamGallery';
 
 export function Dashboard({ modules, progress }: { modules: Module[]; progress: Progress }) {
@@ -136,7 +137,10 @@ export function Dashboard({ modules, progress }: { modules: Module[]; progress: 
   );
 }
 export function Curriculum({ modules, progress }: { modules: Module[]; progress: Progress }) {
-  const [search, setSearch] = useState('');
+  const [storage] = useState(profileStorage);
+  const [search, setSearch] = useState(
+    () => storage.getItem('kafka-course-search')?.slice(0, 256) ?? '',
+  );
   const normalized = search.trim().toLocaleLowerCase('ru');
   const found = modules
     .map((m) => ({
@@ -162,7 +166,11 @@ export function Curriculum({ modules, progress }: { modules: Module[]; progress:
         <Search size={19} />
         <input
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          maxLength={256}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            storage.setItem('kafka-course-search', e.target.value);
+          }}
           placeholder="Найти урок: offsets, доставка, KRaft…"
           aria-label="Найти урок"
         />
@@ -211,10 +219,12 @@ export function ProgressPage({
   modules,
   progress,
   onProgress,
+  academy,
 }: {
   modules: Module[];
   progress: Progress;
   onProgress: (p: Progress) => void;
+  academy: boolean;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -226,14 +236,32 @@ export function ProgressPage({
   const percent = Math.round((progress.completed.length / lessons.length) * 100);
   async function reset() {
     setResetting(true);
+    const storage = profileStorage();
     try {
-      await api('progress/reset', { confirm: 'RESET' });
-      onProgress(await api<Progress>('progress'));
+      const result = await api<{ progress: Progress }>('progress/reset', { confirm: 'RESET' });
+      storage.clearLessonDrafts();
+      onProgress(result.progress);
       setConfirm(false);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setResetting(false);
+    }
+  }
+  async function download() {
+    setError('');
+    try {
+      const data = await api<unknown>('export');
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      );
+      link.href = url;
+      link.download = 'kafka-workbench-progress.json';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError('Не удалось скачать прогресс. Проверьте подключение и повторите экспорт.');
     }
   }
   return (
@@ -258,11 +286,19 @@ export function ProgressPage({
           />
           <p>Это результат учебной программы, а не профессиональная сертификация.</p>
         </div>
-        <a className="button outline" href="/api/export" download="kafka-progress.json">
+        <a
+          className="button outline"
+          href="#progress"
+          onClick={(event) => {
+            event.preventDefault();
+            void download();
+          }}
+        >
           <Download size={18} />
           Экспорт прогресса
         </a>
       </div>
+      {error && <p role="alert">{error}</p>}
       <div className="progress-workstation">
         <section className="progress-modules">
           <h2>По модулям</h2>
@@ -310,9 +346,11 @@ export function ProgressPage({
       <details className="reset-section">
         <summary>Управление локальными данными</summary>
         <p>
-          Один учебный профиль на эту установку. Сброс удалит результаты уроков, заметки и истории
-          всех учебных инцидентов. Черновики и журнал настоящей лаборатории сохранятся. Сначала
-          скачайте экспорт.
+          {academy
+            ? 'Сброс относится к текущему профилю Kafka. Уже переданные в Академию зачёты в ней сохранятся.'
+            : 'Сброс относится только к локальному профилю.'}{' '}
+          Сброс удалит результаты уроков, заметки и истории всех учебных инцидентов. Черновики и
+          журнал настоящей лаборатории сохранятся. Сначала скачайте экспорт.
         </p>
         {!confirm ? (
           <button className="outline danger" onClick={() => setConfirm(true)}>
@@ -329,7 +367,6 @@ export function ProgressPage({
             </button>
           </div>
         )}
-        {error && <p role="alert">{error}</p>}
       </details>
     </>
   );
