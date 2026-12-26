@@ -188,6 +188,7 @@
       }
     }
     function showConflict() {
+      if (stopped) return
       conflict = true
       ui.show(
         'Два варианта',
@@ -331,6 +332,7 @@
               if (first && !lastEdit && (auto || pending.state.path === initial)) {
                 const waiting = pending
                 await apply(waiting, false)
+                if (stopped) return
                 pending = waiting
                 cache()
               }
@@ -391,6 +393,8 @@
             if (!stopped) showConflict()
             return
           } catch (e) {
+            // Logout aborts this second read after the conflict. Never resurrect its panel.
+            if (stopped) return
             if ([401, 403, 409].includes(e.status)) {
               stop()
               return
